@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Новогодние шахматы</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  body { background: #0f231b; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 10px; gap: 8px; }
+  .bot-card { display: flex; align-items: center; gap: 10px; width: min(94vw, 620px); background: #173329; border: 1.5px solid #d4af37; border-radius: 14px; padding: 8px 12px; }
+  .avatar-wrap { width: 62px; height: 62px; flex-shrink: 0; border-radius: 50%; background: #10261e; border: 2px solid #d4af37; overflow: hidden; }
+  .avatar-wrap.shake { animation: headShake 0.4s ease; }
+  @keyframes headShake { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-7deg)} 75%{transform:rotate(7deg)} }
+  .anim-body { transform-origin: 50px 95px; animation: breatheBody 3.2s ease-in-out infinite; }
+  .anim-head { transform-origin: 50px 65px; animation: breatheHead 3.2s ease-in-out infinite; }
+  @keyframes breatheBody { 0%,100%{transform:scale(1,1)} 50%{transform:scale(1.045,0.975)} }
+  @keyframes breatheHead { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-2px)} }
+  .gift-lid {
+    transform-origin: 82px 46px;
+    transition: transform 0.08s ease-out;
+  }
+  .avatar-wrap.talking .gift-lid {
+    transform: translateY(-7px) rotate(-13deg);
+  }
+  .avatar-wrap.lid-fly .gift-lid {
+    animation: lidFlyUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  @keyframes lidFlyUp {
+    0% { transform: translateY(0) rotate(0deg); }
+    38% { transform: translateY(-27px) rotate(-18deg); }
+    72% { transform: translateY(2px) rotate(4deg); }
+    100% { transform: translateY(0) rotate(0deg); }
+  }
+  .bot-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .bot-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .bot-name { font-weight: 700; font-size: 14px; color: #fef08a; }
+  .bot-elo { background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 99px; margin-left: 6px; }
+  select { background: #10261e; color: #fef08a; border: 1px solid #d4af37; border-radius: 7px; padding: 3px 6px; font-size: 12px; font-weight: 600; }
+  .chat-bubble { overflow-wrap: anywhere; background: #1e3a2f; border: 1px solid rgba(212,175,55,0.5); border-radius: 10px; padding: 6px 10px; font-size: 13px; min-height: 38px; cursor: pointer; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: min(94vw, 620px); }
+  .dl { text-decoration: none; }
+  button, .dl { background: #1e3a2f; color: #fef08a; border: 1px solid #d4af37; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: 0.45; }
+  .board-container { position: relative; width: min(94vw, 620px); height: min(94vw, 620px); border-radius: 16px; overflow: hidden; user-select: none; }
+  #boardBg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #squaresGrid { position: absolute; left: 5.5555%; top: 5.5555%; width: 88.8888%; height: 88.8888%; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sq.selected { box-shadow: inset 0 0 0 4px #facc15; background: rgba(250,204,21,0.3); }
+  .sq.last-move { background: rgba(250,204,21,0.22); }
+  .sq.in-check { background: rgba(239,68,68,0.48); box-shadow: inset 0 0 12px rgba(220,38,38,0.9); }
+  .hint-dot { width: 26%; height: 26%; border-radius: 50%; background: rgba(15,35,27,0.45); border: 2px solid #facc15; pointer-events: none; z-index: 3; }
+  .hint-cap { position: absolute; inset: 6%; border-radius: 50%; border: 4px solid rgba(220,38,38,0.85); pointer-events: none; z-index: 3; }
+  .piece { width: 86%; height: 86%; z-index: 2; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45)); }
+  .piece.slide-move { animation: slideFrom 0.24s cubic-bezier(0.22, 1, 0.36, 1); z-index: 10; }
+  .piece.knight-hop { animation: knightHop 0.34s cubic-bezier(0.25, 0.9, 0.35, 1); z-index: 12; }
+  @keyframes slideFrom { 0% { transform: translate(var(--dx), var(--dy)); } 100% { transform: translate(0, 0); } }
+  @keyframes knightHop {
+    0% { transform: translate(var(--dx), var(--dy)) scale(1); }
+    45% { transform: translate(calc(var(--dx) * 0.45), calc(var(--dy) * 0.45 - 34%)) scale(1.24); }
+    80% { transform: translate(0, 0) scale(0.94); }
+    100% { transform: translate(0, 0) scale(1); }
+  }
+  .piece.shiver { animation: shiver 0.2s linear 5; }
+  @keyframes shiver { 25% { transform: translateX(-8%) rotate(-7deg); } 75% { transform: translateX(8%) rotate(7deg); } }
+  .status-line { font-size: 13px; color: #fef08a; font-weight: 600; }
+  .promo-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 50; }
+  .promo-box { background: #173329; border: 2px solid #d4af37; padding: 14px; border-radius: 14px; text-align: center; }
+  .promo-choices { display: flex; gap: 8px; margin-top: 8px; }
+  .promo-choices button { width: 56px; height: 56px; padding: 4px; }
+</style>
+</head>
+<body>
+
+<div class="bot-card">
+  <div class="avatar-wrap" id="botAvatar"></div>
+  <div class="bot-info">
+    <div class="bot-top">
+      <div><span class="bot-name" id="botTitle">⛄ Снеговичок Снежок</span><span class="bot-elo" id="botElo">250 Эло</span></div>
+      <select id="botSelect" onchange="switchBot()">
+        <option value="snezhok">⛄ Снежок (250)</option>
+        <option value="gift">🎁 Подарок Бантик (480)</option>
+        <option value="ginger">🍪 Пряня (700)</option>
+        <option value="nut">💂 Фундук (1100)</option>
+        <option value="elf">🧝 Мишура (1500)</option>
+        <option value="deer">🦌 Бубенчик (1900)</option>
+        <option value="ice">❄️ Снегурочка (2300)</option>
+        <option value="frost">🎅 Дед Мороз (2700)</option>
+        <option value="pike">🐟 Обитатель Прорубный (3200)</option>
+      </select>
+    </div>
+    <div class="chat-bubble" id="botChat"></div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <button onclick="newGame()">🆕 Новая</button>
+  <button id="btnUndo" onclick="undoMove()">↩️ Отмена</button>
+  <button onclick="flipBoard()">🔄 Перевернуть</button>
+  <button onclick="pokeBot()">👋 Помахать</button>
+  <button id="btnSound" onclick="toggleSound()">🔊 Звук: ВКЛ</button>
+  <button onclick="openPgn()">📜 PGN</button>
+</div>
+
+<div class="status-line" id="statusLine">Твой ход (Белые)</div>
+
+<div class="board-container">
+  <canvas id="boardBg" width="990" height="990"></canvas>
+  <div id="squaresGrid"></div>
+</div>
+
+<div class="promo-modal" id="promoModal">
+  <div class="promo-box">
+    <div style="color:#fef08a;font-weight:700;">Выбери фигуру:</div>
+    <div class="promo-choices" id="promoChoices"></div>
+  </div>
+</div>
+
+<div class="promo-modal" id="pgnModal">
+  <div class="promo-box" style="width:min(92vw,340px)">
+    <div id="pgnPike" style="width:120px;height:120px;margin:0 auto"></div>
+    <div class="chat-bubble" id="pgnSay" style="max-height:120px;overflow:auto;text-align:left;margin:8px 0"></div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <a class="dl" id="dlPgn"></a><a class="dl" id="dlTxt"></a>
+      <button onclick="closePgn()">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let audioCtx = null, soundOn = true;
+function toggleSound() { soundOn = !soundOn; document.getElementById('btnSound').textContent = soundOn ? '🔊 Звук: ВКЛ' : '🔇 Звук: ВЫКЛ'; }
+function playTone(freqs, dur = 0.1, type = 'triangle', gainVal = 0.42) {
+  if (!soundOn) return;
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  freqs.forEach((f, i) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.065;
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(gainVal, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+  });
+}
+const SFX = {
+  select:  () => playTone([760], 0.06, 'triangle', 0.35),
+  move:    () => playTone([420, 580], 0.09, 'triangle', 0.45),
+  capture: () => playTone([520, 880, 1200], 0.12, 'sawtooth', 0.38),
+  check:   () => playTone([980, 740, 1020], 0.14, 'sawtooth', 0.42),
+  mate:    () => playTone([523, 659, 784, 1046], 0.22, 'triangle', 0.5),
+  draw:    () => playTone([587, 523, 493], 0.18, 'triangle', 0.42)
+};
+
+// единичный код: буква = столько единиц, каков её номер в алфавите; 0 — конец буквы
+function unaryAll(p) {
+  const enc = w => [...w].map(ch => ch === ' ' ? ' ' : '1'.repeat('АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'.indexOf(ch) + 1) + '0').join('');
+  return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v.map(enc)]));
+}
+
+const BOTS = {
+  snezhok: {
+    name: '⛄ Снеговичок Снежок', elo: '250 Эло',
+    svg: `<svg viewBox="0 0 100 100"><g class="anim-body"><path d="M26,75 Q50,84 74,75 L78,95 L22,95 Z" fill="#dc2626" stroke="#0f172a" stroke-width="2.5"/><path d="M36,79 L36,95 M64,79 L64,95" stroke="#16a34a" stroke-width="6"/></g><g class="anim-head"><circle cx="50" cy="54" r="26" fill="#f8fafc" stroke="#0f172a" stroke-width="2.5"/><g id="faceLayer"></g><polygon points="49,52 67,56 49,59" fill="#f97316" stroke="#0f172a" stroke-width="1.8"/><path d="M26,37 Q50,12 74,37 Z" fill="#dc2626" stroke="#0f172a" stroke-width="2.5"/><rect x="24" y="33" width="52" height="8" rx="4" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="50" cy="14" r="6" fill="#fff" stroke="#0f172a" stroke-width="2"/></g></svg>`,
+    phrases: {
+      start: ['Привет! Я только вчера научился двигать пешки. Погнали!','Не бей сильно, я маленький снеговичок на 250 Эло!'],
+      move: ['Ого, умный ход! Наверное…','А так можно было?! Я тоже куда-нибудь ткну!','Погоди, я считаю: раз, два… ой, сбился!'],
+      lost: ['Ой! Моя фигурка! Она же мне нравилась!','Я специально её отдал! Это гамбит Снежка!'],
+      cap: ['УРА! Я съел фигуру! Это считается за гол?!','Ам! Вкусная, как имбирный пряник!'],
+      check: ['ААА! Шах! Спрячьте моего Деда Мороза!','Почему мой король покраснел?! Спасите!'],
+      gaveCheck: ['ШАХ! Я сам не понял как, но это шах!','Берегись! Моя фигура смотрит на короля!'],
+      win: ['Я ПОБЕДИЛ?! Мама, неси оливье, я чемпион!!'],
+      lose: ['Мат… Пойду слеплю утешительный снежок. Хорошая игра!'],
+      draw: ['Ничья! Победила новогодняя дружба!'],
+      poke: ['Щекотно! Морковка чуть не отвалилась!','Хочешь секрет? Я нажимаю на случайные клетки!'],
+      undo: ['Ой, отмотали время назад! Ладно, я забыл, что было!'],
+      flip: ['Ой, голова закружилась! Зачем мы перевернули доску?!']
+    }
+  },
+  gift: {
+    name: '🎁 Подарок Бантик', elo: '480 Эло', isGift: true,
+    svg: `<svg viewBox="0 0 100 100">
+      <g class="anim-body">
+        <rect x="23" y="42" width="54" height="16" rx="4" fill="#090d16"/>
+        <rect x="22" y="47" width="56" height="44" rx="6" fill="#2563eb" stroke="#0f172a" stroke-width="2.5"/>
+        <rect x="45" y="47" width="10" height="44" fill="#facc15"/>
+        <rect x="22" y="67" width="56" height="8" fill="#facc15"/>
+      </g>
+      <g class="anim-head">
+        <g class="gift-lid">
+          <rect x="17" y="26" width="66" height="21" rx="5" fill="#3b82f6" stroke="#0f172a" stroke-width="2.5"/>
+          <rect x="46" y="26" width="8" height="21" fill="#facc15"/>
+          <path d="M50,26 C31,7 21,17 36,26 Z M50,26 C69,7 79,17 64,26 Z" fill="#dc2626" stroke="#0f172a" stroke-width="2"/>
+          <circle cx="50" cy="24" r="4.5" fill="#facc15" stroke="#0f172a" stroke-width="1.8"/>
+          <g id="faceLayer"></g>
+        </g>
+      </g>
+    </svg>`,
+    phrases: {
+      start: ['Шурх-шурх! Крышка приоткрылась — пора сыграть партию!','Между Снежком и Пряней — идеальный сюрприз под ёлочкой!'],
+      move: ['Клац-клац! Крышка приоткрылась — и фигура сама пошла!','Хитрый ход! Но в моей коробке тоже кое-что припрятано!','Я люблю сюрпризы и неожиданные прыжки коней!'],
+      lost: ['Ой! Развязался бантик… Забирай, у меня ещё есть!','Шурх-шурх! Эту фигуру я и сам хотел подарить!'],
+      cap: ['Ам-клац!! Выпрыгнул из-под крышки и съел фигуру!','Упаковано и отправлено в мою коллекцию!'],
+      check: ['Ой-ой, крышка дребезжит! Шах моему королю!','Не тряси подарок раньше боя курантов!'],
+      panic: [
+        'А-А-А-А!! У МЕНЯ КРЫШКА ОТЛЕТЕЛА!! ПАНИКА-ПАНИКА!!',
+        'КАРАУЛ!! ВСЁ ПРОПАЛО, БАНТИК РАЗВЯЗАЛСЯ, КРЫШКА УЛЕТЕЛА В ПОТОЛОК!!',
+        'ОЙ-ОЙ-ОЙ-ОЙ!! СПАСИТЕ КОРОБКУ!! ЭТО КАТАСТРОФА!!'
+      ],
+      gaveCheck: ['Сюрпри-и-из! Шах из-под крышки!','Подарочек для твоего короля — получай шах!'],
+      win: ['Та-даам! Главный новогодний сюрприз — моя победа!'],
+      lose: ['А-А-А!! КРЫШКА УЛЕТЕЛА И МАТ!! ВСЁ, Я РАСПАКОВАН!!'],
+      draw: ['Ничья! Лучший подарок — это хорошая партия!'],
+      poke: ['Эй, не стучи по крышке — я там прячусь!','Клац-клац! Бантик щекочется!'],
+      undo: ['Запаковываем ход обратно в коробку!'],
+      flip: ['Осторожно, не урони коробку крышкой вниз!']
+    }
+  },
+  ginger: {
+    name: '🍪 Пряничный Пряня', elo: '700 Эло',
+    svg: `<svg viewBox="0 0 100 100"><g class="anim-body"><path d="M22,74 Q50,82 78,74 L82,96 L18,96 Z" fill="#b45309" stroke="#0f172a" stroke-width="2.5"/><path d="M25,80 Q37,86 50,80 Q63,86 75,80" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><circle cx="50" cy="89" r="3.5" fill="#dc2626"/></g><g class="anim-head"><circle cx="50" cy="52" r="27" fill="#c26318" stroke="#0f172a" stroke-width="2.5"/><path d="M28,39 Q39,45 50,39 Q61,45 72,39" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><g id="faceLayer"></g><polygon points="41,25 50,19 50,31" fill="#16a34a" stroke="#0f172a" stroke-width="1.5"/><polygon points="59,25 50,19 50,31" fill="#16a34a" stroke="#0f172a" stroke-width="1.5"/><circle cx="50" cy="25" r="3" fill="#dc2626"/></g></svg>`,
+    phrases: {
+      start: ['Хрум-хрум! Я свежеиспечённый Пряня, зевать фигуры мне не по рецепту!','Прошёл Снежка и Бантика? Со мной будет посложнее!'],
+      move: ['Неплохо, но я уже вижу твой хитрый план!','Так-так, захвачу центр доски, как противень в духовке!','Считаю на целый ход вперёд!'],
+      lost: ['Ай! Откусили кусочек глазури! Но я ещё в игре!','Хм, размен в твою пользу… Надо собраться!'],
+      cap: ['Хрум! Вкусная фигура, прям с корицей!','Ты оставил фигуру без защиты — я такое сразу замечаю!'],
+      check: ['Ой, горячо! Становится жарко, как в печке!','Шах?! Ничего, сейчас закроюсь корочкой!'],
+      gaveCheck: ['Шах! Не расслабляйся, я горячий орешек!','Береги короля — пряники умеют атаковать!'],
+      win: ['Хрум-хрум-хрум! Победа! Записывайся на реванш с чаем!'],
+      lose: ['Раскрошился… Отличная партия, ты играешь сильнее 700 Эло!'],
+      draw: ['Ничья! Делим новогодний чай и пряники пополам!'],
+      poke: ['Эй, не тыкай в глазурь — она ещё не застыла!','Я хоть и сладкий, но ловушки расставлять умею!'],
+      undo: ['Ладно, перепечём этот ход заново!'],
+      flip: ['Ого, перевернули противень! Ладно, смотрю с другой стороны!']
+    }
+  },
+  nut: {
+    name: '💂 Щелкунчик Фундук', elo: '1100 Эло',
+    svg: `<svg viewBox="0 0 100 100" stroke="#0f172a" stroke-width="2.2">
+      <g class="anim-body"><path d="M22,97 L25,80 Q50,72 75,80 L78,97 Z" fill="#dc2626"/><path d="M34,79 L66,97 M66,79 L34,97" stroke="#facc15" stroke-width="3.5"/><circle cx="50" cy="88" r="3.5" fill="#facc15"/><rect x="17" y="79" width="16" height="7" rx="3" fill="#facc15"/><rect x="67" y="79" width="16" height="7" rx="3" fill="#facc15"/></g>
+      <g class="anim-head"><circle cx="27" cy="52" r="7" fill="#fff"/><circle cx="73" cy="52" r="7" fill="#fff"/><rect x="29" y="34" width="42" height="45" rx="9" fill="#fcd9b6"/><rect x="30" y="6" width="40" height="30" rx="5" fill="#1e293b"/><rect x="27" y="32" width="46" height="7" rx="3" fill="#facc15"/><path d="M50,12 L53,19 L60,20 L55,24 L56,30 L50,27 L44,30 L45,24 L40,20 L47,19 Z" fill="#facc15"/><path d="M36,58 Q43,52 50,56 Q57,52 64,58 Q57,61 50,58 Q43,61 36,58 Z" fill="#fff"/><g id="faceLayer"></g></g>
+    </svg>`,
+    phrases: {
+      start: ['Щёлк! Гвардии Щелкунчик Фундук к бою готов!', 'Мышиного короля я одолел. Посмотрим, что умеет твой!'],
+      move: ['Щёлк-щёлк. Крепкий орешек твой ход, но раскушу.', 'Гвардия, сомкнуть ряды!', 'До курантов я найду твою слабину.'],
+      lost: ['Боец пал! Гвардия этого не забудет.', 'Скорлупа треснула. Перестраиваюсь!'],
+      cap: ['Щёлк! Орешек расколот!', 'Фигура без охраны — добыча гвардии.'],
+      check: ['Тревога! Король, за мою спину!', 'Шах? Мышиный король тоже пытался.'],
+      gaveCheck: ['Шах! Щёлкаю прямо у трона!', 'Полк, в атаку! Шах!'],
+      win: ['Мат! Крепость взята. Честь имею!'],
+      lose: ['Раскусили самого Щелкунчика… Отдаю честь победителю!'],
+      draw: ['Ничья. Объявляю праздничное перемирие!'],
+      poke: ['Не дёргай за рычаг, я на посту!', 'Орехи колю по записи!'],
+      undo: ['Отступить на ход назад? Разрешаю.'],
+      flip: ['Манёвр с доской! Меня не проведёшь.']
+    }
+  },
+  elf: {
+    name: '🧝 Эльф Мишура', elo: '1500 Эло',
+    svg: `<svg viewBox="0 0 100 100" stroke="#0f172a" stroke-width="2.2"><g class="anim-body"><path d="M22,97 L27,80 Q50,72 73,80 L78,97 Z" fill="#16a34a"/><path d="M27,80 L36,90 L43,80 L50,91 L57,80 L64,90 L73,80" fill="#dc2626"/></g><g class="anim-head"><path d="M31,48 L10,38 L31,64 Z M69,48 L90,38 L69,64 Z" fill="#fcd9b6"/><circle cx="50" cy="57" r="24" fill="#fcd9b6"/><path d="M26,44 Q36,4 82,12 Q68,20 74,44 Z" fill="#16a34a"/><rect x="25" y="36" width="50" height="8" rx="4" fill="#dc2626"/><circle cx="83" cy="13" r="6" fill="#facc15"/><g id="faceLayer"></g></g></svg>`,
+    phrases: {
+      start: ['Дзынь! Я Мишура, главный по шахматам в мастерской подарков!'],
+      move: ['Ловко! Но эльфы замечают всё.', 'Заворачиваю тебе хитрую ловушку с бантиком.', 'У нас в мастерской так не ходят!'],
+      lost: ['Эй, эта фигура ещё не упакована!', 'Засчитано. Но смена только началась!'],
+      cap: ['Дзынь! В мешок с подарками!', 'Плохо лежало — эльф прибрал.'],
+      check: ['Ой! Король, прячься в мастерской!'],
+      gaveCheck: ['Шах! С доставкой прямо к трону!'],
+      win: ['Мат! Смена окончена, эльфы празднуют!'],
+      lose: ['Вот это да… Расскажу о тебе Деду Морозу!'],
+      draw: ['Ничья! Всем по мандарину.'],
+      poke: ['Не щекочи уши!'],
+      undo: ['Перемотаю, как гирлянду.'],
+      flip: ['Теперь я вижу твои секреты!']
+    }
+  },
+  frost: {
+    name: '🎅 Дед Мороз', elo: '2700 Эло',
+    svg: `<svg viewBox="0 0 100 100" stroke="#0f172a" stroke-width="2.2"><g class="anim-body"><path d="M16,97 L24,74 Q50,68 76,74 L84,97 Z" fill="#1d4ed8"/><rect x="45" y="80" width="10" height="17" fill="#fff"/></g><g class="anim-head"><path d="M28,50 Q18,80 38,90 Q50,100 62,90 Q82,80 72,50 Z" fill="#fff"/><rect x="31" y="32" width="38" height="28" rx="10" fill="#fcd9b6"/><path d="M28,32 Q32,6 58,8 Q74,12 72,32 Z" fill="#1d4ed8"/><rect x="25" y="29" width="50" height="10" rx="5" fill="#fff"/><circle cx="50" cy="55" r="4.5" fill="#f87171"/><path d="M33,60 Q42,55 50,59 Q58,55 67,60 Q58,65 50,61 Q42,65 33,60 Z" fill="#e2e8f0"/><g id="faceLayer"></g></g></svg>`,
+    phrases: {
+      start: ['Хо-хо! Дошёл до самого Деда Мороза? Посмотрим, заслужил ли ты подарок.'],
+      move: ['Хо-хо, неплохо, внучок.', 'Мороз крепчает, а позиция твоя тает.', 'Я эту партию видел ещё лет триста назад.'],
+      lost: ['Ого! Порадовал старика.', 'Забирай, это тебе аванс к празднику.'],
+      cap: ['В мешок!', 'Кто зевает, тот без подарка.'],
+      check: ['Ишь ты, посох задрожал!'],
+      gaveCheck: ['Шах! Заморожу!'],
+      win: ['Мат! Расскажешь стишок — дам реванш.'],
+      lose: ['Победил Деда Мороза… Весь мешок твой!'],
+      draw: ['Ничья. Подарки пополам, хо-хо!'],
+      poke: ['За бороду не дёргать!'],
+      undo: ['Ладно, на то и чудеса.'],
+      flip: ['Хоть с Северного полюса смотри!']
+    }
+  },
+  deer: {
+    name: '🦌 Олень Бубенчик', elo: '1900 Эло',
+    svg: `<svg viewBox="0 0 100 100" stroke="#0f172a" stroke-width="2.2"><g class="anim-body"><path d="M24,97 L30,78 Q50,70 70,78 L76,97 Z" fill="#92400e"/><path d="M29,80 Q50,90 71,80" fill="none" stroke="#dc2626" stroke-width="5"/><circle cx="50" cy="89" r="5" fill="#facc15"/></g><g class="anim-head"><path d="M36,34 L26,16 L14,14 M26,16 L28,4 M64,34 L74,16 L86,14 M74,16 L72,4" fill="none" stroke="#a16207" stroke-width="5" stroke-linecap="round"/><ellipse cx="22" cy="42" rx="10" ry="6" fill="#b45309"/><ellipse cx="78" cy="42" rx="10" ry="6" fill="#b45309"/><ellipse cx="50" cy="56" rx="24" ry="27" fill="#d97706"/><ellipse cx="50" cy="66" rx="16" ry="13" fill="#fde68a"/><circle cx="50" cy="57" r="5" fill="#dc2626"/><g id="faceLayer"></g></g></svg>`,
+    phrases: {
+      start: ['Динь-динь! Я Бубенчик. Сани запряжены, поехали!'],
+      move: ['Динь! Вижу, куда ты скачешь.', 'Копытом чую подвох.', 'В упряжке и не такие ходы видел.'],
+      lost: ['Ай, рога зацепили!'],
+      cap: ['Динь! Затоптал!'],
+      check: ['Тпру! Король, в сани!'],
+      gaveCheck: ['Шах! С разбега!'],
+      win: ['Мат! Динь-динь-динь!'],
+      lose: ['Обогнал оленя… Уважаю!'],
+      draw: ['Ничья. Пойду жевать ягель.'],
+      poke: ['Нос не трогать, он светится!'],
+      undo: ['Сдаю сани назад.'],
+      flip: ['Ого, летим вверх ногами!']
+    }
+  },
+  ice: {
+    name: '❄️ Снегурочка', elo: '2300 Эло',
+    svg: `<svg viewBox="0 0 100 100" stroke="#0f172a" stroke-width="2.2"><g class="anim-body"><path d="M18,97 L28,76 Q50,68 72,76 L82,97 Z" fill="#38bdf8"/><path d="M50,74 V97" stroke="#fff" stroke-width="7"/></g><g class="anim-head"><path d="M70,58 Q88,74 78,94" fill="none" stroke="#fbbf24" stroke-width="10" stroke-linecap="round"/><circle cx="50" cy="55" r="27" fill="#fbbf24"/><circle cx="50" cy="57" r="23" fill="#fde2cf"/><path d="M23,45 Q26,8 50,3 Q74,8 77,45 Q50,31 23,45 Z" fill="#7dd3fc"/><path d="M24,44 Q50,30 76,44" fill="none" stroke="#fff" stroke-width="6"/><circle cx="50" cy="19" r="5" fill="#fff"/><g id="faceLayer"></g></g></svg>`,
+    phrases: {
+      start: ['Здравствуй! До дедушки доберёшься только через меня.'],
+      move: ['Красиво. Но холодный расчёт красивее.', 'Снежинка за снежинкой — и тебя заметёт.', 'Я всё посчитала.'],
+      lost: ['Ой, растаяла фигурка.'],
+      cap: ['Заморожено и убрано.'],
+      check: ['Метель, прикрой короля!'],
+      gaveCheck: ['Шах! Не замёрз?'],
+      win: ['Мат. Возвращайся, когда потеплеет!'],
+      lose: ['Ты растопил мою защиту… Дедушка ждёт!'],
+      draw: ['Ничья. Пойдём водить хоровод.'],
+      poke: ['Осторожно, руки замёрзнут!'],
+      undo: ['Хорошо, отмотаем метель назад.'],
+      flip: ['С этой стороны тоже всё вижу.']
+    }
+  },
+  pike: {
+    name: '🐟 Обитатель Прорубный', elo: '3200 Эло',
+    svg: `<svg viewBox="0 0 100 100" stroke="#0f172a" stroke-width="2.2"><g class="anim-body"><ellipse cx="50" cy="83" rx="44" ry="14" fill="#e0f2fe"/><ellipse cx="50" cy="83" rx="32" ry="9" fill="#0c4a6e"/></g><g class="anim-head"><path d="M30,83 L27,42 Q34,14 50,7 Q66,14 73,42 L70,83 Q50,91 30,83 Z" fill="#94a3b8"/><path d="M50,7 V30 M29,73 H71" fill="none"/><path d="M28,54 L13,66 L29,70 Z M72,54 L87,66 L71,70 Z" fill="#4d7c0f"/><circle cx="34" cy="51" r="1.8"/><circle cx="66" cy="51" r="1.8"/><rect x="62" y="75" width="8" height="7" fill="#111827"/><path d="M66,79 Q94,64 94,97" fill="none" stroke="#facc15" stroke-width="3.5"/><g id="faceLayer"></g></g></svg>`,
+    phrases: unaryAll({
+      start: ['КЛЮЁТ', 'УЛОВ'],
+      move: ['ЖДАТЬ', 'ТИШЕ', 'ГЛУБЖЕ', 'ВИЖУ', 'РАСЧЁТ'],
+      lost: ['ЗАПОМНИТЬ', 'РЖАВЧИНА'],
+      cap: ['УЖИН', 'КУСЬ'],
+      check: ['НЫРЯТЬ'],
+      gaveCheck: ['КРЮЧОК'],
+      win: ['СЫТ'],
+      lose: ['СБОЙ'],
+      draw: ['ЛЁД'],
+      poke: ['НЕ ТРОГАТЬ'],
+      undo: ['СТРАННО'],
+      flip: ['ДНО']
+    })
+  }
+};
+
+let activeBotId = 'snezhok';
+const avatarEl = document.getElementById('botAvatar'), chatEl = document.getElementById('botChat');
+let currentMood = 'happy', mouthOpen = false, isBlinking = false, typingTimer = null, talkTimer = null, lidFlyTimer = null, fullMsg = '';
+
+function mountBotVisuals() {
+  const b = BOTS[activeBotId];
+  document.getElementById('botTitle').textContent = b.name;
+  document.getElementById('botElo').textContent = b.elo;
+  avatarEl.innerHTML = b.svg;
+  avatarEl.classList.remove('talking', 'lid-fly');
+  renderAvatar();
+}
+
+function triggerGiftPanic(text) {
+  currentMood = 'shock';
+  renderAvatar();
+  clearTimeout(lidFlyTimer);
+  avatarEl.classList.remove('talking', 'lid-fly', 'shake');
+  void avatarEl.offsetWidth;
+  avatarEl.classList.add('lid-fly');
+  // Сначала крышка подлетает вверх и падает обратно (650 мс), затем начинается паническая болтовня
+  lidFlyTimer = setTimeout(() => {
+    avatarEl.classList.remove('lid-fly');
+    avatarEl.classList.add('shake');
+    if (text) typeFast(text);
+  }, 650);
+}
+
+function renderAvatar() {
+  const faceLayer = document.getElementById('faceLayer');
+  if (!faceLayer) return;
+
+  if (activeBotId === 'pike') { // диоды и стальные зубы
+    const c = currentMood === 'sad' ? '#38bdf8' : '#ef4444';
+    faceLayer.innerHTML = (isBlinking ? `<path d="M32,40h12M56,40h12" stroke="${c}"/>` : `<circle cx="38" cy="40" r="5" fill="${c}"/><circle cx="62" cy="40" r="5" fill="${c}"/>`)
+      + `<path d="${mouthOpen ? 'M34,58 L40,68 L45,61 L50,70 L55,61 L60,68 L66,58 Z' : 'M34,60 L40,65 L45,60 L50,65 L55,60 L60,65 L66,60'}" fill="${mouthOpen ? '#fff' : 'none'}"/>`;
+    return;
+  }
+
+  if (BOTS[activeBotId].isGift) {
+    if (!avatarEl.classList.contains('lid-fly')) {
+      avatarEl.classList.toggle('talking', mouthOpen);
+    }
+    const closed = `<path d="M29,36 Q34,39 39,36 M61,36 Q66,39 71,36" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/>`;
+    let eyes = isBlinking ? closed : `<circle cx="34" cy="36" r="5" fill="#fff" stroke="#0f172a" stroke-width="1.8"/><circle cx="34" cy="36" r="2.4" fill="#0f172a"/><circle cx="66" cy="36" r="5" fill="#fff" stroke="#0f172a" stroke-width="1.8"/><circle cx="66" cy="36" r="2.4" fill="#0f172a"/>`;
+    if (currentMood === 'shock' && !isBlinking) {
+      eyes = `<circle cx="34" cy="36" r="6" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="34" cy="36" r="2" fill="#0f172a"/><circle cx="66" cy="36" r="6" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="66" cy="36" r="2" fill="#0f172a"/>`;
+    } else if (currentMood === 'smug') {
+      eyes = `<path d="M29,37 Q34,32 39,37 M61,37 Q66,32 71,37" fill="none" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>`;
+    } else if (currentMood === 'sad') {
+      eyes = `<path d="M30,39 L38,34 M30,34 L38,39 M62,39 L70,34 M62,34 L70,39" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round"/>`;
+    }
+    faceLayer.innerHTML = eyes;
+    return;
+  }
+
+  const closed = `<path d="M33,48 Q38,51 43,48 M57,48 Q62,51 67,48" fill="none" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>`;
+  let eyes = isBlinking ? closed : `<circle cx="38" cy="48" r="3.5" fill="#0f172a"/><circle cx="62" cy="48" r="3.5" fill="#0f172a"/>`;
+  let mouth = mouthOpen ? `<path d="M40,62 Q50,74 60,62 Z" fill="#dc2626" stroke="#0f172a" stroke-width="2"/>` : `<path d="M39,62 Q50,71 61,62" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>`;
+  if (currentMood === 'shock') {
+    if (!isBlinking) eyes = `<circle cx="38" cy="48" r="5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="38" cy="48" r="2" fill="#0f172a"/><circle cx="62" cy="48" r="5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="62" cy="48" r="2" fill="#0f172a"/>`;
+    mouth = mouthOpen ? `<ellipse cx="50" cy="65" rx="5.5" ry="7" fill="#dc2626" stroke="#0f172a" stroke-width="2"/>` : `<ellipse cx="50" cy="65" rx="3.5" ry="4" fill="#0f172a"/>`;
+  } else if (currentMood === 'smug') {
+    eyes = `<path d="M33,48 Q38,44 43,48 M57,48 Q62,44 67,48" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>`;
+  } else if (currentMood === 'sad') {
+    eyes = `<path d="M34,50 L42,46 M34,46 L42,50 M58,50 L66,46 M58,46 L66,50" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>`;
+    mouth = mouthOpen ? `<path d="M40,68 Q50,58 60,68 Z" fill="#dc2626" stroke="#0f172a" stroke-width="2"/>` : `<path d="M40,67 Q50,59 60,67" fill="none" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>`;
+  }
+  faceLayer.innerHTML = eyes + mouth;
+}
+
+function scheduleBlink() { setTimeout(() => { isBlinking = true; renderAvatar(); setTimeout(() => { isBlinking = false; renderAvatar(); scheduleBlink(); }, 120); }, 2300 + Math.random() * 2400); }
+// голоса при печати: волна, частота, длительность, громкость, скольжение тона
+const VOICE = { snezhok: ['sine', 900, .07, .3, .7], gift: ['square', 420, .03, .12, 1.8], ginger: ['triangle', 300, .05, .4, 1.5], nut: ['square', 170, .03, .22, .5], elf: ['sine', 1800, .05, .2, 1.25], deer: ['triangle', 1250, .14, .18, .97], ice: ['sine', 1400, .1, .2, 1.5], frost: ['sawtooth', 115, .08, .25, .8], pike: ['square', 900, .02, .09, 1] };
+function blip(id, ch) {
+  if (!soundOn || !audioCtx || audioCtx.state !== 'running' || !ch || ch === ' ') return;
+  const [type, freq, dur, vol, slide] = VOICE[id], t = audioCtx.currentTime;
+  const f = id === 'pike' ? (ch === '1' ? freq : freq / 2) : freq * (0.9 + Math.random() * 0.2);
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * slide, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+}
+// браузер разрешает звук только после касания
+document.addEventListener('pointerdown', () => { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state !== 'running') audioCtx.resume(); });
+
+// ===== PGN =====
+function toSan(prev, next) {
+  const { from, to } = next.lastMove, p = prev.board[from.r][from.c], t = p[1];
+  let san;
+  if (t === 'K' && Math.abs(to.c - from.c) === 2) san = to.c === 6 ? 'O-O' : 'O-O-O';
+  else {
+    const cap = prev.board[to.r][to.c] || (t === 'P' && to.c !== from.c);
+    let id = t === 'P' ? (cap ? 'abcdefgh'[from.c] : '') : t;
+    if (t !== 'P') {
+      const twins = getAllLegalMoves(prev).filter(m => m.to.r === to.r && m.to.c === to.c && prev.board[m.from.r][m.from.c] === p && (m.from.r !== from.r || m.from.c !== from.c));
+      if (twins.length) id += !twins.some(m => m.from.c === from.c) ? 'abcdefgh'[from.c] : !twins.some(m => m.from.r === from.r) ? 8 - from.r : sqName(from);
+    }
+    san = id + (cap ? 'x' : '') + sqName(to) + (t === 'P' && (to.r === 0 || to.r === 7) ? '=' + next.board[to.r][to.c][1] : '');
+  }
+  if (isInCheck(next.board, next.turn)) san += getAllLegalMoves(next).length ? '+' : '#';
+  return san;
+}
+function buildPgn() {
+  const all = [...historyStack, state], bot = BOTS[activeBotId], name = bot.name.replace(/^\S+\s/, '');
+  let moves = '';
+  for (let i = 1; i < all.length; i++) moves += (i % 2 ? (i + 1) / 2 + '. ' : '') + toSan(all[i - 1], all[i]) + ' ';
+  const result = getAllLegalMoves(state).length ? '*' : !isInCheck(state.board, state.turn) ? '1/2-1/2' : state.turn === 'b' ? '1-0' : '0-1';
+  const d = new Date(), date = [d.getFullYear(), ...[d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0'))].join('.');
+  const tags = { Event: 'Новогодние шахматы', Site: '?', Date: date, Round: '-', White: 'Игрок', Black: name, Result: result, BlackElo: parseInt(bot.elo) };
+  return { name, text: Object.entries(tags).map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + moves + result + '\n' };
+}
+let pgnTimer = null;
+function openPgn() {
+  const { name, text } = buildPgn(), $ = id => document.getElementById(id);
+  for (const [id, ext] of [['dlPgn', 'pgn'], ['dlTxt', 'txt']]) {
+    const a = $(id);
+    if (a.href) URL.revokeObjectURL(a.href);
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    a.download = `vs. ${name}.${ext}`; a.textContent = '⬇️ ' + a.download;
+  }
+  const jokes = unaryAll({ j: ['СУП ОБИДЕЛСЯ', 'Я НЕ ВИЛКА', 'ЁЖ УВОЛЕН', 'КЕФИР ЗНАЕТ', 'УХА ОТМЕНЕНА', 'ЛЁД В НОСКАХ', 'БАТОН МОЛЧИТ', 'КАРАСЬ В ОТПУСКЕ'] }).j;
+  const joke = jokes[Math.random() * jokes.length | 0], say = $('pgnSay');
+  const shut = 'M34,60 L40,65 L45,60 L50,65 L55,60 L60,65 L66,60', open = 'M34,58 L40,68 L45,61 L50,70 L55,61 L60,68 L66,58 Z';
+  $('pgnPike').innerHTML = BOTS.pike.svg.replace('<g id="faceLayer"></g>', `<circle cx="38" cy="40" r="5" fill="#ef4444"/><circle cx="62" cy="40" r="5" fill="#ef4444"/><path id="pgnMouth" fill="none" d="${shut}"/>`);
+  $('pgnModal').style.display = 'flex';
+  let i = 0; say.textContent = ''; clearInterval(pgnTimer);
+  pgnTimer = setInterval(() => {
+    const ch = joke[i++];
+    $('pgnMouth').setAttribute('d', ch && (i >> 2) % 2 ? open : shut);
+    if (!ch) return clearInterval(pgnTimer);
+    say.textContent += ch; say.scrollTop = say.scrollHeight; blip('pike', ch);
+  }, 26);
+}
+function closePgn() { clearInterval(pgnTimer); document.getElementById('pgnModal').style.display = 'none'; }
+
+function stopTalk() { clearInterval(talkTimer); talkTimer = null; mouthOpen = false; renderAvatar(); }
+function typeFast(txt) {
+  clearInterval(typingTimer); stopTalk(); fullMsg = txt;
+  const arr = Array.from(txt); let i = 0; chatEl.textContent = '';
+  talkTimer = setInterval(() => { mouthOpen = !mouthOpen; renderAvatar(); }, 95);
+  typingTimer = setInterval(() => {
+    blip(activeBotId, arr[i++]);
+    if (i >= arr.length) { chatEl.textContent = fullMsg; clearInterval(typingTimer); typingTimer = null; stopTalk(); }
+    else chatEl.textContent = arr.slice(0, i).join('');
+  }, activeBotId === 'pike' ? 26 : 34);
+}
+chatEl.onclick = () => { if (typingTimer) { clearInterval(typingTimer); typingTimer = null; chatEl.textContent = fullMsg; stopTalk(); } };
+function setBot(mood, txt) {
+  currentMood = mood; renderAvatar(); if (txt) typeFast(txt);
+  avatarEl.classList.remove('shake'); if (mood === 'shock' || mood === 'sad') { void avatarEl.offsetWidth; avatarEl.classList.add('shake'); }
+}
+
+const pick = k => { const arr = BOTS[activeBotId].phrases[k]; return arr[Math.floor(Math.random() * arr.length)]; };
+function pokeBot() { SFX.select(); setBot('happy', pick('poke')); }
+function switchBot() { activeBotId = document.getElementById('botSelect').value; mountBotVisuals(); newGame(); }
+
+const ctx = document.getElementById('boardBg').getContext('2d'), CELL = 110, BORDER = 55;
+let isFlipped = false;
+function drawBoardScene() {
+  ctx.fillStyle = '#1e3a2f'; ctx.fillRect(0, 0, 990, 990);
+  ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 982, 982);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    ctx.fillStyle = (r + c) % 2 === 0 ? '#f3eee1' : '#2f6f57';
+    ctx.fillRect(BORDER + c * CELL, BORDER + r * CELL, CELL, CELL);
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(BORDER, BORDER, 880, 880); ctx.clip();
+  let seed = 99; const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#cde0f0'; ctx.lineWidth = 2;
+  for (let gx = 0; gx <= 8; gx++) for (let gy = 0; gy <= 8; gy++) {
+    const ix = BORDER + gx * CELL, iy = BORDER + gy * CELL;
+    if (rand() < 0.85) { ctx.beginPath(); ctx.arc(ix + rand()*34 - 17, iy + rand()*34 - 17, 17 + rand()*15, 0, Math.PI*2); ctx.fill(); ctx.stroke(); }
+    if (rand() < 0.6) { ctx.beginPath(); ctx.arc(ix + rand()*44 - 22, iy + rand()*44 - 22, 13 + rand()*11, 0, Math.PI*2); ctx.fill(); ctx.stroke(); }
+  }
+  ctx.restore();
+  const files = isFlipped ? 'hgfedcba' : 'abcdefgh', ranks = isFlipped ? '12345678' : '87654321';
+  ctx.font = 'bold 21px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fef08a';
+  for (let i = 0; i < 8; i++) {
+    ctx.fillText(files[i], BORDER + i * CELL + 55, 962);
+    ctx.fillText(ranks[i], 27, BORDER + i * CELL + 55);
+  }
+}
+
+function getPieceSVG(code) {
+  const isW = code[0] === 'w', t = code[1], fill = isW ? '#f8fafc' : '#27272a', out = isW ? '#1e293b' : '#09090b', fur = isW ? '#fff' : '#f1f5f9';
+  const base = `<rect x="24" y="84" width="52" height="9" rx="3" fill="${fill}" stroke="${out}" stroke-width="2.5"/><rect x="29" y="77" width="42" height="7" rx="2.5" fill="${fill}" stroke="${out}" stroke-width="2.5"/>`;
+  if (t === 'P') return `<svg viewBox="0 0 100 100">${base}<circle cx="50" cy="61" r="18" fill="${fill}" stroke="${out}" stroke-width="2.5"/><circle cx="50" cy="36" r="13" fill="${fill}" stroke="${out}" stroke-width="2.5"/><rect x="36" y="45" width="28" height="6" rx="3" fill="#dc2626" stroke="${out}" stroke-width="2"/><polygon points="50,35 66,38 50,40" fill="#f97316"/><polygon points="38,26 50,8 62,26" fill="#dc2626" stroke="${out}" stroke-width="2"/><rect x="36" y="23" width="28" height="5" rx="2.5" fill="${fur}" stroke="${out}" stroke-width="1.8"/></svg>`;
+  if (t === 'R') return `<svg viewBox="0 0 100 100">${base}<polygon points="32,77 36,34 64,34 68,77" fill="${fill}" stroke="${out}" stroke-width="2.5"/><rect x="28" y="20" width="44" height="14" rx="2" fill="${fill}" stroke="${out}" stroke-width="2.5"/><rect x="28" y="13" width="10" height="8" fill="${fill}" stroke="${out}" stroke-width="2"/><rect x="45" y="13" width="10" height="8" fill="${fill}" stroke="${out}" stroke-width="2"/><rect x="62" y="13" width="10" height="8" fill="${fill}" stroke="${out}" stroke-width="2"/><circle cx="50" cy="61" r="8" fill="none" stroke="#16a34a" stroke-width="4.5"/></svg>`;
+  if (t === 'N') return `<svg viewBox="0 0 100 100">${base}<path d="M62,22 L66,8 M46,22 L42,8" stroke="#78350f" stroke-width="3.2" stroke-linecap="round"/><path d="M33,77 C33,56 38,44 43,36 L30,33 C26,31 27,24 33,22 L47,18 C57,16 68,25 68,42 C68,56 65,67 67,77 Z" fill="${fill}" stroke="${out}" stroke-width="2.5"/><circle cx="30" cy="27" r="4.5" fill="#dc2626"/><path d="M36,48 Q51,54 66,48" fill="none" stroke="#dc2626" stroke-width="6"/></svg>`;
+  if (t === 'B') return `<svg viewBox="0 0 100 100">${base}<polygon points="27,77 37,57 63,57 73,77" fill="${fill}" stroke="${out}" stroke-width="2.5"/><polygon points="31,61 40,43 60,43 69,61" fill="${fill}" stroke="${out}" stroke-width="2.5"/><path d="M38,43 C35,28 42,18 50,15 C58,18 65,28 62,43 Z" fill="${fill}" stroke="${out}" stroke-width="2.5"/><path d="M46,28 L54,28 M48,24.5 L52,31.5 M52,24.5 L48,31.5" stroke="#09090b" stroke-width="2"/><circle cx="50" cy="11" r="4" fill="#facc15"/></svg>`;
+  if (t === 'Q') return `<svg viewBox="0 0 100 100">${base}<rect x="31" y="55" width="38" height="22" rx="3" fill="${fill}" stroke="${out}" stroke-width="2.5"/><rect x="47" y="55" width="6" height="22" fill="#dc2626"/><rect x="35" y="36" width="30" height="19" rx="3" fill="${fill}" stroke="${out}" stroke-width="2.5"/><path d="M50,34 C34,16 24,26 36,35 Z M50,34 C66,16 76,26 64,35 Z M50,34 C40,12 45,10 50,28 C55,10 60,12 50,34 Z" fill="#dc2626" stroke="${out}" stroke-width="2"/></svg>`;
+  return `<svg viewBox="0 0 100 100">${base}<polygon points="34,77 38,44 62,44 66,77" fill="${fill}" stroke="${out}" stroke-width="2.5"/><polygon points="40,44 38,56 50,64 62,56 60,44" fill="${fur}" stroke="${out}" stroke-width="2"/><polygon points="36,41 31,26 69,26 64,41" fill="${fill}" stroke="${out}" stroke-width="2.5"/><path d="M34,25 C38,11 58,9 69,21 L72,27 L34,25 Z" fill="#dc2626" stroke="${out}" stroke-width="2"/><rect x="31" y="23" width="38" height="5.5" rx="2.5" fill="${fur}" stroke="${out}" stroke-width="1.8"/><rect x="70" y="25" width="4" height="12" fill="#facc15"/><rect x="66" y="29" width="12" height="4" fill="#facc15"/></svg>`;
+}
+
+let state = null, historyStack = [], selectedSq = null, legalTargets = [], botThinking = false, animateMove = false;
+function createInitialState() {
+  return {
+    board: [['bR','bN','bB','bQ','bK','bB','bN','bR'],['bP','bP','bP','bP','bP','bP','bP','bP'],[null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null],['wP','wP','wP','wP','wP','wP','wP','wP'],['wR','wN','wB','wQ','wK','wB','wN','wR']],
+    turn: 'w', castling: { wK: true, wQ: true, bK: true, bQ: true }, ep: null, lastMove: null, gameOver: false
+  };
+}
+const cloneState = s => ({ board: s.board.map(r => r.slice()), turn: s.turn, castling: { ...s.castling }, ep: s.ep ? { ...s.ep } : null, lastMove: s.lastMove ? { from: { ...s.lastMove.from }, to: { ...s.lastMove.to } } : null, gameOver: s.gameOver });
+const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+function isSquareAttacked(b, tr, tc, en) {
+  const pd = en === 'w' ? 1 : -1;
+  for (const dc of [-1, 1]) if (inBounds(tr + pd, tc + dc) && b[tr + pd][tc + dc] === en + 'P') return true;
+  for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) if (inBounds(tr + dr, tc + dc) && b[tr + dr][tc + dc] === en + 'N') return true;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if ((dr || dc) && inBounds(tr + dr, tc + dc) && b[tr + dr][tc + dc] === en + 'K') return true;
+  for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) { let r = tr + dr, c = tc + dc; while (inBounds(r, c)) { if (b[r][c]) { if (b[r][c] === en + 'R' || b[r][c] === en + 'Q') return true; break; } r += dr; c += dc; } }
+  for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) { let r = tr + dr, c = tc + dc; while (inBounds(r, c)) { if (b[r][c]) { if (b[r][c] === en + 'B' || b[r][c] === en + 'Q') return true; break; } r += dr; c += dc; } }
+  return false;
+}
+function findKing(b, col) { for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (b[r][c] === col + 'K') return { r, c }; return null; }
+const isInCheck = (b, col) => { const k = findKing(b, col); return k ? isSquareAttacked(b, k.r, k.c, col === 'w' ? 'b' : 'w') : false; };
+
+function generatePseudoMoves(s, r, c) {
+  const p = s.board[r][c]; if (!p) return [];
+  const col = p[0], t = p[1], opp = col === 'w' ? 'b' : 'w', m = [];
+  if (t === 'P') {
+    const d = col === 'w' ? -1 : 1, st = col === 'w' ? 6 : 1, pr = col === 'w' ? 0 : 7;
+    if (inBounds(r + d, c) && !s.board[r + d][c]) { m.push({ from: { r, c }, to: { r: r + d, c }, promo: r + d === pr }); if (r === st && !s.board[r + 2*d][c]) m.push({ from: { r, c }, to: { r: r + 2*d, c }, doublePawn: true }); }
+    for (const dc of [-1, 1]) { const nr = r + d, nc = c + dc; if (!inBounds(nr, nc)) continue; if (s.board[nr][nc] && s.board[nr][nc][0] === opp) m.push({ from: { r, c }, to: { r: nr, c: nc }, promo: nr === pr }); else if (s.ep && s.ep.r === nr && s.ep.c === nc) m.push({ from: { r, c }, to: { r: nr, c: nc }, isEP: true }); }
+  } else if (t === 'N') {
+    for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) { const nr = r + dr, nc = c + dc; if (inBounds(nr, nc) && (!s.board[nr][nc] || s.board[nr][nc][0] === opp)) m.push({ from: { r, c }, to: { r: nr, c: nc } }); }
+  } else if (t === 'B' || t === 'R' || t === 'Q') {
+    const dirs = [...(t !== 'B' ? [[-1,0],[1,0],[0,-1],[0,1]] : []), ...(t !== 'R' ? [[-1,-1],[-1,1],[1,-1],[1,1]] : [])];
+    for (const [dr, dc] of dirs) { let nr = r + dr, nc = c + dc; while (inBounds(nr, nc)) { if (!s.board[nr][nc]) m.push({ from: { r, c }, to: { r: nr, c: nc } }); else { if (s.board[nr][nc][0] === opp) m.push({ from: { r, c }, to: { r: nr, c: nc } }); break; } nr += dr; nc += dc; } }
+  } else if (t === 'K') {
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if ((dr || dc) && inBounds(r + dr, c + dc) && (!s.board[r + dr][c + dc] || s.board[r + dr][c + dc][0] === opp)) m.push({ from: { r, c }, to: { r: r + dr, c: c + dc } });
+    const hr = col === 'w' ? 7 : 0;
+    if (r === hr && c === 4 && !isInCheck(s.board, col)) {
+      if (s.castling[col + 'K'] && !s.board[hr][5] && !s.board[hr][6] && s.board[hr][7] === col + 'R' && !isSquareAttacked(s.board, hr, 5, opp) && !isSquareAttacked(s.board, hr, 6, opp)) m.push({ from: { r, c }, to: { r: hr, c: 6 }, castle: 'K' });
+      if (s.castling[col + 'Q'] && !s.board[hr][3] && !s.board[hr][2] && !s.board[hr][1] && s.board[hr][0] === col + 'R' && !isSquareAttacked(s.board, hr, 3, opp) && !isSquareAttacked(s.board, hr, 2, opp)) m.push({ from: { r, c }, to: { r: hr, c: 2 }, castle: 'Q' });
+    }
+  }
+  return m;
+}
+function applyMove(s, mv, pr = 'Q') {
+  const n = cloneState(s), { from, to } = mv, p = n.board[from.r][from.c], col = p[0];
+  if (mv.isEP) n.board[col === 'w' ? to.r + 1 : to.r - 1][to.c] = null;
+  n.board[to.r][to.c] = mv.promo ? col + pr : p; n.board[from.r][from.c] = null;
+  if (mv.castle === 'K') { n.board[from.r][5] = col + 'R'; n.board[from.r][7] = null; }
+  if (mv.castle === 'Q') { n.board[from.r][3] = col + 'R'; n.board[from.r][0] = null; }
+  if (p === 'wK') n.castling.wK = n.castling.wQ = false; if (p === 'bK') n.castling.bK = n.castling.bQ = false;
+  if (from.r === 7 && from.c === 0) n.castling.wQ = false; if (from.r === 7 && from.c === 7) n.castling.wK = false;
+  if (from.r === 0 && from.c === 0) n.castling.bQ = false; if (from.r === 0 && from.c === 7) n.castling.bK = false;
+  n.ep = mv.doublePawn ? { r: (from.r + to.r) / 2, c: from.c } : null;
+  n.lastMove = { from, to }; n.turn = col === 'w' ? 'b' : 'w'; return n;
+}
+const getLegalMoves = (s, r, c) => { const p = s.board[r][c]; return (!p || p[0] !== s.turn) ? [] : generatePseudoMoves(s, r, c).filter(m => !isInCheck(applyMove(s, m, 'Q').board, p[0])); };
+function getAllLegalMoves(s) { const a = []; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (s.board[r][c] && s.board[r][c][0] === s.turn) a.push(...getLegalMoves(s, r, c)); return a; }
+
+const VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+function evalBoard(b) {
+  let sc = 0;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const p = b[r][c]; if (!p) continue;
+    const center = (3.5 - Math.abs(3.5 - r)) + (3.5 - Math.abs(3.5 - c));
+    const v = VAL[p[1]] + center * 6;
+    sc += p[0] === 'b' ? v : -v;
+  }
+  return sc;
+}
+
+// ===== Щелкунчик: ответ соперника + досчёт разменов =====
+function nutEval(b) { // плюс в пользу чёрных
+  const late = b.flat().filter(p => p && p[1] !== 'P' && p[1] !== 'K').length <= 4;
+  let sc = 0;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const p = b[r][c]; if (!p) continue;
+    const t = p[1], black = p[0] === 'b', adv = black ? r : 7 - r;
+    const mid = 7 - Math.abs(3.5 - r) - Math.abs(3.5 - c);
+    let v = VAL[t];
+    if (t === 'N' || t === 'B') v += mid * 8 + (adv ? 15 : 0);
+    else if (t === 'P') v += mid * 4 + adv * (late ? 14 : 4);
+    else if (t === 'K') v += late ? mid * 8 : -(mid * 6 + adv * 20);
+    sc += black ? v : -v;
+  }
+  return sc;
+}
+const gain = (s, m) => m.isEP ? 100 : s.board[m.to.r][m.to.c] ? VAL[s.board[m.to.r][m.to.c][1]] + 1 : 0;
+function nutSearch(s, depth, alpha, beta) {
+  const check = depth > -2 && isInCheck(s.board, s.turn), quiet = depth <= 0 && !check;
+  if (quiet) {
+    const stand = (s.turn === 'b' ? 1 : -1) * nutEval(s.board);
+    if (stand >= beta || depth < -3) return stand;
+    alpha = Math.max(alpha, stand);
+  }
+  let moves = [], legal = 0;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (s.board[r][c] && s.board[r][c][0] === s.turn) moves.push(...generatePseudoMoves(s, r, c));
+  if (quiet) moves = moves.filter(m => gain(s, m));
+  moves.sort((x, y) => gain(s, y) - gain(s, x));
+  for (const m of moves) {
+    const n = applyMove(s, m, 'Q');
+    if (isInCheck(n.board, s.turn)) continue;
+    legal++;
+    const v = -nutSearch(n, depth - 1, -beta, -alpha);
+    if (v >= beta) return v;
+    alpha = Math.max(alpha, v);
+  }
+  if (!legal && !quiet) return check ? -100000 - depth : 0;
+  return alpha;
+}
+function nutMove(moves) {
+  let best = -Infinity, choice = moves[0];
+  for (const m of moves) {
+    const v = -nutSearch(applyMove(state, m, 'Q'), 1, -Infinity, Infinity) + (m.castle ? 40 : 0) + Math.random() * 30;
+    if (v > best) { best = v; choice = m; }
+  }
+  return choice;
+}
+
+// ===== Глубокий поиск для Мишуры и Деда Мороза (работает в отдельном потоке) =====
+function engine(rows, moves, ep0, back, maxD, ms, noise) {
+  const B = new Array(128).fill(0), V = [0, 100, 320, 330, 500, 900, 0];
+  rows.forEach((row, r) => row.forEach((p, c) => { if (p) B[r * 16 + c] = (p[0] === 'w' ? 1 : -1) * ('PNBRQK'.indexOf(p[1]) + 1); }));
+  const Q = [-17, -16, -15, -1, 1, 15, 16, 17], D = [0, 0, [-33, -31, -18, -14, 14, 18, 31, 33], [-17, -15, 15, 17], [-16, -1, 1, 16], Q, Q];
+  const stop = Date.now() + ms, killer = []; let nodes = 0;
+  const hit = (s, by) => B[s + 15 * by] === by || B[s + 17 * by] === by || D[2].some(d => B[s + d] === 2 * by) || Q.some(d => {
+    let x = s + d; if (B[x] === 6 * by) return true;
+    while (!(x & 0x88) && !B[x]) x += d;
+    const a = Math.abs(d);
+    return !(x & 0x88) && (B[x] * by === 5 || B[x] * by === (a === 15 || a === 17 ? 3 : 4));
+  });
+  const gen = (side, ep, quiet) => {
+    const out = [];
+    for (let f = 0; f < 120; f++) {
+      if (f & 0x88 || B[f] * side <= 0) continue;
+      const t = B[f] * side, add = x => out.push({ f, t: x, k: B[x] ? 10 * V[Math.abs(B[x])] - t : 0 });
+      if (t === 1) {
+        const d = -16 * side, x = f + d;
+        if (!(x & 0x88) && !B[x]) { if (!quiet || x < 8 || x >= 112) add(x); if (!quiet && (f >> 4) === (side > 0 ? 6 : 1) && !B[x + d]) add(x + d); }
+        for (const y of [x - 1, x + 1]) if (!(y & 0x88) && (B[y] * side < 0 || y === ep)) add(y);
+      } else for (const d of D[t]) for (let x = f + d; !(x & 0x88) && B[x] * side <= 0; x += d) {
+        if (!quiet || B[x]) add(x);
+        if (B[x] || t === 2 || t === 6) break;
+      }
+    }
+    return out;
+  };
+  const make = (f, t, ep) => {
+    const u = [], set = (s, v) => { u.push(s, B[s]); B[s] = v; }, p = B[f], a = Math.abs(p);
+    if (a === 1 && t === ep) set(t + 16 * p, 0);
+    set(t, a === 1 && (t < 8 || t >= 112) ? 5 * p : p); set(f, 0);
+    if (a === 6 && Math.abs(t - f) === 2) { const from = t > f ? f + 3 : f - 4; set((f + t) / 2, B[from]); set(from, 0); }
+    return u;
+  };
+  const undo = u => { for (let i = u.length - 2; i >= 0; i -= 2) B[u[i]] = u[i + 1]; };
+  const nextEp = (f, t) => Math.abs(B[f]) === 1 && Math.abs(t - f) === 32 ? (f + t) / 2 : -1;
+  const evaluate = () => {
+    let sc = 0, big = 0; const kings = [], files = {};
+    for (let s = 0; s < 120; s++) {
+      const p = B[s]; if (!p || s & 0x88) continue;
+      const w = p > 0 ? 1 : -1, t = p * w, r = s >> 4, c = s & 7, adv = w > 0 ? 7 - r : r, mid = 7 - Math.abs(3.5 - r) - Math.abs(3.5 - c);
+      if (t === 6) { kings.push([w, c, adv, mid]); continue; }
+      let v = V[t];
+      if (t > 1) big += v;
+      if (t === 1) { v += mid * 4 + adv * adv * 2; const key = c + 8 * (w + 1); if (files[key]) v -= 18; files[key] = 1; }
+      else if (t < 4) v += mid * 9 - (adv ? 0 : 18);
+      else if (t === 4) v += adv === 6 ? 25 : 0;
+      else v += mid * 2;
+      sc += w * v;
+    }
+    for (const [w, c, adv, mid] of kings) sc += w * (big < 2600 ? mid * 10 : (c < 3 || c > 5 ? 35 : 0) - adv * 30);
+    return sc;
+  };
+  const search = (depth, alpha, beta, side, ep, ply) => {
+    if (!(++nodes & 1023) && Date.now() > stop) throw 0;
+    const check = hit(B.indexOf(6 * side), -side);
+    if (check && ply < 7) depth++;
+    const quiet = depth <= 0;
+    if (quiet) { const e = evaluate() * side; if (e >= beta) return e; alpha = Math.max(alpha, e); }
+    else if (depth > 2 && !check && beta < 9e4 && B.some(p => p * side > 1 && p * side < 6) && -search(depth - 3, -beta, 1 - beta, -side, -1, ply + 1) >= beta) return beta;
+    const list = gen(side, ep, quiet);
+    for (const m of list) if (!m.k && m.f * 128 + m.t === killer[ply]) m.k = 1;
+    let legal = 0;
+    for (const m of list.sort((x, y) => y.k - x.k)) {
+      const n = nextEp(m.f, m.t), u = make(m.f, m.t, ep);
+      let v = null;
+      if (!hit(B.indexOf(6 * side), -side)) { legal++; v = -search(depth - 1, -beta, -alpha, -side, n, ply + 1); }
+      undo(u);
+      if (v === null) continue;
+      if (v >= beta) { if (m.k < 2) killer[ply] = m.f * 128 + m.t; return v; }
+      alpha = Math.max(alpha, v);
+    }
+    return !quiet && !legal ? (check ? ply - 1e5 : 0) : alpha;
+  };
+  const root = moves.map((m, i) => ({ i, f: m.f, t: m.t }));
+  let choice = 0;
+  try {
+    for (let d = 1; d <= maxD; d++) {
+      let alpha = -1e6;
+      for (const m of root) {
+        const n = nextEp(m.f, m.t), u = make(m.f, m.t, ep0);
+        m.v = -search(d - 1, -1e6, noise + 1 - alpha, 1, n, 1) - (m.f === back[0] && m.t === back[1] ? 20 : 0);
+        undo(u); alpha = Math.max(alpha, m.v);
+      }
+      choice = root.reduce((best, m) => { const sc = m.v + Math.random() * noise; return sc > best.sc ? { sc, i: m.i } : best; }, { sc: -1e9 }).i;
+      root.sort((x, y) => y.v - x.v);
+    }
+  } catch (e) { if (e !== 0) throw e; }
+  return choice;
+}
+const DEEP = { elf: [3, 4000, 35], deer: [7, 2500, 6], ice: [7, 2500, 0], frost: [7, 2500, 0], pike: [7, 2500, 0] }; // глубина, лимит мс, случайность
+function deepMove(moves) {
+  const sq = q => q.r * 16 + q.c, prev = historyStack.length ? historyStack[historyStack.length - 1].lastMove : null;
+  const args = [state.board, moves.map(m => ({ f: sq(m.from), t: sq(m.to) })), state.ep ? sq(state.ep) : -1, prev ? [sq(prev.to), sq(prev.from)] : [], ...DEEP[activeBotId]];
+  return new Promise(res => {
+    const here = () => setTimeout(() => { try { res(moves[engine(...args)]); } catch (e) { res(nutMove(moves)); } }, 60);
+    try {
+      const w = new Worker(URL.createObjectURL(new Blob([`onmessage = e => postMessage((${engine})(...e.data))`], { type: 'text/javascript' })));
+      w.onmessage = e => { w.terminate(); res(moves[e.data]); };
+      w.onerror = () => { w.terminate(); here(); };
+      w.postMessage(args);
+    } catch (e) { here(); }
+  });
+}
+
+// ===== Stockfish для сильных ботов (нужен интернет) =====
+const SF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+const STOCK = { ice: [9, 700], frost: [15, 1300], pike: [20, 2500] }; // уровень 0–20, мс на ход
+let sf = null, sfAbort = null;
+const sqName = q => 'abcdefgh'[q.c] + (8 - q.r);
+function toFen(s) {
+  const b = s.board, rows = b.map(row => row.map(p => p ? (p[0] === 'w' ? p[1] : p[1].toLowerCase()) : '1').join('').replace(/1+/g, m => m.length)).join('/');
+  // рокировка только если король и ладья на месте, иначе движок падает
+  const cs = [['K', 'wK', 7, 7], ['Q', 'wQ', 7, 0], ['k', 'bK', 0, 7], ['q', 'bQ', 0, 0]]
+    .filter(([, key, r, c]) => s.castling[key] && b[r][4] === key[0] + 'K' && b[r][c] === key[0] + 'R').map(x => x[0]).join('');
+  return `${rows} ${s.turn} ${cs || '-'} ${s.ep ? sqName(s.ep) : '-'} 0 1`;
+}
+function stockMove(moves, skill, ms) {
+  if (sfAbort) sfAbort();
+  return new Promise(res => {
+    let timer;
+    const drop = () => { if (sf) sf.terminate(); sf = null; };
+    const end = m => { clearTimeout(timer); sfAbort = null; res(m); };
+    const fail = () => { drop(); end(null); };
+    sfAbort = () => { clearTimeout(timer); drop(); sfAbort = null; };
+    try {
+      if (!sf) sf = new Worker(URL.createObjectURL(new Blob([`importScripts('${SF_URL}')`], { type: 'text/javascript' })));
+      sf.onmessage = e => {
+        const best = /^bestmove (\w\d)(\w\d)/.exec(e.data);
+        if (best) end(moves.find(m => sqName(m.from) === best[1] && sqName(m.to) === best[2]) || null);
+      };
+      sf.onerror = fail;
+      timer = setTimeout(fail, ms + 12000);
+      sf.postMessage('setoption name Skill Level value ' + skill);
+      sf.postMessage('position fen ' + toFen(state));
+      sf.postMessage('go movetime ' + ms);
+    } catch (e) { fail(); }
+  });
+}
+
+function chooseBotMove(moves) {
+  if (STOCK[activeBotId]) return stockMove(moves, ...STOCK[activeBotId]).then(m => {
+    document.getElementById('botElo').textContent = m ? BOTS[activeBotId].elo : 'без сети: слабее';
+    return m || deepMove(moves);
+  });
+  if (DEEP[activeBotId]) return deepMove(moves);
+  if (activeBotId === 'nut') return nutMove(moves);
+  if (activeBotId === 'snezhok') {
+    const caps = moves.filter(m => state.board[m.to.r][m.to.c] || m.isEP);
+    return (caps.length && Math.random() < 0.35) ? caps[Math.floor(Math.random() * caps.length)] : moves[Math.floor(Math.random() * moves.length)];
+  }
+  const noise = activeBotId === 'gift' ? 170 : 60;
+  let bestScore = -1e9, bestList = [];
+  for (const m of moves) {
+    const ns = applyMove(state, m, 'Q');
+    let sc = evalBoard(ns.board) + (Math.random() * noise - noise / 2);
+    if (isInCheck(ns.board, 'w')) sc += 45;
+    if (sc > bestScore) { bestScore = sc; bestList = [m]; }
+    else if (Math.abs(sc - bestScore) < 20) bestList.push(m);
+  }
+  return bestList[Math.floor(Math.random() * bestList.length)];
+}
+
+function triggerBotMove(extraDelay = 0) {
+  if (state.gameOver || state.turn !== 'b') return;
+  botThinking = true;
+  document.getElementById('statusLine').textContent = BOTS[activeBotId].name + ' думает…';
+  const g = gen;
+  setTimeout(async () => {
+    if (g !== gen) return;
+    const moves = getAllLegalMoves(state);
+    if (!moves.length) { botThinking = false; renderAll(); return; }
+    const chosen = await chooseBotMove(moves);
+    if (g !== gen) return;
+    const didCap = Boolean(state.board[chosen.to.r][chosen.to.c] || chosen.isEP);
+    withFx(chosen, fx => {
+    historyStack.push(cloneState(state)); state = applyMove(state, chosen, 'Q'); botThinking = false;
+    animateMove = !fx;
+
+    const pMoves = getAllLegalMoves(state), pCheck = isInCheck(state.board, 'w');
+    if (!pMoves.length) {
+      state.gameOver = true;
+      if (pCheck) { SFX.mate(); setBot('smug', pick('win')); }
+      else { SFX.draw(); setBot('happy', pick('draw')); }
+    } else if (pCheck) { SFX.check(); setBot('smug', pick('gaveCheck')); }
+    else if (didCap) { SFX.capture(); setBot('happy', pick('cap')); }
+    else { SFX.move(); }
+    renderAll();
+    });
+  }, 480 + extraDelay);
+}
+
+const gridEl = document.getElementById('squaresGrid'), statusEl = document.getElementById('statusLine');
+function renderAll() {
+  gridEl.innerHTML = '';
+  const kPos = isInCheck(state.board, state.turn) ? findKing(state.board, state.turn) : null;
+  if (kPos && chkState !== state) { chkState = state; checkAt = performance.now(); }
+  for (let vr = 0; vr < 8; vr++) for (let vc = 0; vc < 8; vc++) {
+    const r = isFlipped ? 7 - vr : vr, c = isFlipped ? 7 - vc : vc;
+    const sq = document.createElement('div'); sq.className = 'sq';
+    if (selectedSq && selectedSq.r === r && selectedSq.c === c) sq.classList.add('selected');
+    if (state.lastMove && ((state.lastMove.from.r === r && state.lastMove.from.c === c) || (state.lastMove.to.r === r && state.lastMove.to.c === c))) sq.classList.add('last-move');
+    if (kPos && kPos.r === r && kPos.c === c) sq.classList.add('in-check');
+    const p = state.board[r][c];
+    if (p && !(dead && dead.r === r && dead.c === c)) {
+      const d = document.createElement('div'); d.className = 'piece';
+      if (animateMove && state.lastMove && state.lastMove.to.r === r && state.lastMove.to.c === c) {
+        const fromVR = isFlipped ? 7 - state.lastMove.from.r : state.lastMove.from.r;
+        const fromVC = isFlipped ? 7 - state.lastMove.from.c : state.lastMove.from.c;
+        d.style.setProperty('--dx', (((fromVC - vc) / 0.86) * 100) + '%');
+        d.style.setProperty('--dy', (((fromVR - vr) / 0.86) * 100) + '%');
+        d.classList.add(p[1] === 'N' ? 'knight-hop' : 'slide-move');
+      }
+      d.innerHTML = getPieceSVG(p); sq.appendChild(d);
+      const age = performance.now() - checkAt;
+      if (kPos && kPos.r === r && kPos.c === c && age < 1000) { d.classList.add('shiver'); d.style.animationDelay = -age + 'ms'; }
+    }
+    const tm = legalTargets.find(m => m.to.r === r && m.to.c === c);
+    if (tm) { const h = document.createElement('div'); h.className = (p || tm.isEP) ? 'hint-cap' : 'hint-dot'; sq.appendChild(h); }
+    sq.onclick = () => onSquareClick(r, c);
+    gridEl.appendChild(sq);
+  }
+  animateMove = false;
+  const all = getAllLegalMoves(state), chk = isInCheck(state.board, state.turn);
+  if (!all.length) { state.gameOver = true; statusEl.textContent = chk ? (state.turn === 'w' ? 'Мат! Победил ' + BOTS[activeBotId].name + '!' : 'Мат! Ты победил!') : 'Ничья (Пат)!'; }
+  else if (!botThinking) statusEl.textContent = chk ? '⚠️ Тебе шах! Твой ход' : 'Твой ход (Белые)';
+  document.getElementById('btnUndo').disabled = !historyStack.length || botThinking || busy;
+  if (chk && !all.length && !mateOn) { mateOn = true; const g = gen; setTimeout(() => { if (g === gen) kingFall(findKing(state.board, state.turn)); }, 1000); }
+}
+
+function onSquareClick(r, c) {
+  if (state.gameOver || botThinking || busy || state.turn !== 'w') return;
+  const tm = legalTargets.find(m => m.to.r === r && m.to.c === c);
+  if (tm) { if (tm.promo) openPromo(tm); else execPlayerMove(tm, 'Q'); return; }
+  const p = state.board[r][c];
+  if (p && p[0] === 'w') {
+    if (selectedSq && selectedSq.r === r && selectedSq.c === c) { selectedSq = null; legalTargets = []; }
+    else { selectedSq = { r, c }; legalTargets = getLegalMoves(state, r, c); SFX.select(); }
+    renderAll();
+  } else { selectedSq = null; legalTargets = []; renderAll(); }
+}
+
+function execPlayerMove(mv, pr) { selectedSq = null; legalTargets = []; withFx(mv, fx => finishMove(mv, pr, fx)); }
+function finishMove(mv, pr, fx) {
+  const cap = mv.isEP ? 'bP' : state.board[mv.to.r][mv.to.c];
+  historyStack.push(cloneState(state)); state = applyMove(state, mv, pr); selectedSq = null; legalTargets = [];
+  animateMove = !fx;
+  const bMoves = getAllLegalMoves(state), bChk = isInCheck(state.board, 'b');
+  const isGiftPanic = BOTS[activeBotId].isGift && (cap === 'bQ' || (bChk && bMoves.length <= 1));
+
+  if (!bMoves.length) {
+    state.gameOver = true;
+    if (bChk) {
+      SFX.mate();
+      if (BOTS[activeBotId].isGift) triggerGiftPanic(pick('lose'));
+      else setBot('sad', pick('lose'));
+    } else { SFX.draw(); setBot('happy', pick('draw')); }
+    renderAll(); return;
+  }
+
+  if (isGiftPanic) {
+    if (bChk) SFX.check(); else SFX.capture();
+    triggerGiftPanic(pick('panic'));
+    renderAll();
+    triggerBotMove(2400);
+    return;
+  }
+
+  if (bChk) { SFX.check(); setBot('shock', pick('check')); }
+  else if (cap) { SFX.capture(); setBot('shock', pick('lost')); }
+  else { SFX.move(); if (Math.random() < 0.75) setBot('happy', pick('move')); }
+  renderAll(); triggerBotMove(bChk ? 600 : 0);
+}
+
+function openPromo(mv) {
+  const m = document.getElementById('promoModal'), box = document.getElementById('promoChoices'); box.innerHTML = '';
+  ['Q','R','B','N'].forEach(t => { const b = document.createElement('button'); b.innerHTML = getPieceSVG('w' + t); b.onclick = () => { m.style.display = 'none'; execPlayerMove(mv, t); }; box.appendChild(b); });
+  m.style.display = 'flex';
+}
+function newGame() { resetFx(); state = createInitialState(); historyStack = []; selectedSq = null; legalTargets = []; botThinking = false; animateMove = false; setBot('happy', pick('start')); renderAll(); }
+function undoMove() { if (!historyStack.length || botThinking || busy) return; resetFx(); state = historyStack.length >= 2 && state.turn === 'w' ? (historyStack.pop(), historyStack.pop()) : historyStack.pop(); selectedSq = null; legalTargets = []; animateMove = false; SFX.move(); setBot('happy', pick('undo')); renderAll(); }
+function flipBoard() { if (busy) return; isFlipped = !isFlipped; animateMove = false; SFX.select(); setBot('shock', pick('flip')); drawBoardScene(); renderAll(); }
+
+// ===== Анимации взятия =====
+const FX = document.createElement('div'); FX.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:20';
+gridEl.parentNode.appendChild(FX);
+let gen = 0, busy = false, dead = null, mateOn = false, chkState = null, checkAt = 0, meleeN = Math.random() * 4 | 0, rangeN = Math.random() * 4 | 0;
+function resetFx() { if (sfAbort) sfAbort(); gen++; busy = false; dead = null; mateOn = false; FX.innerHTML = ''; }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const an = (e, k, ms, o) => e.animate(k, { duration: ms, fill: 'forwards', ...o });
+const turn = d => `rotate(${d}deg)`;
+function box(x, y, w, h, html = '', css = '', cls = 'actor') {
+  const d = document.createElement('div'); d.className = cls;
+  d.style.cssText = `position:absolute;left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;${css}`;
+  d.innerHTML = html; FX.appendChild(d); return d;
+}
+function spot(q) {
+  const sq = gridEl.children[(isFlipped ? 7 - q.r : q.r) * 8 + (isFlipped ? 7 - q.c : q.c)], a = sq.getBoundingClientRect(), b = FX.getBoundingClientRect();
+  return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, s: a.width, p: sq.querySelector('.piece') };
+}
+const temp = (e, ms) => { an(e, [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], ms); setTimeout(() => e.remove(), ms); };
+function shatter(html, v, ux, uy, force) {
+  const S = v.s * 0.86, P = (a, b) => `${a * 33.34}% ${b * 33.34}%`;
+  for (let i = 0; i < 18; i++) {
+    const x = i % 3, y = (i / 3 | 0) % 3, k = i < 9 ? 1 : 2;
+    const tri = k === 1 ? [P(x, y), P(x + 1, y), P(x, y + 1)] : [P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)];
+    const e = box(v.x, v.y, S, S, html, `clip-path:polygon(${tri});transform-origin:${P(x + k / 3, y + k / 3)}`, 'bit');
+    const tx = (ux * force + (x - 1) * 0.4 + Math.random() - 0.5) * v.s, ty = (uy * force + (y - 1) * 0.4 + Math.random() - 0.5) * v.s;
+    an(e, [{ transform: 'none' }, { transform: `translate(${tx}px,${ty}px) ${turn(Math.random() * 600 - 300)}` }], 700, { easing: 'cubic-bezier(.15,.7,.4,1)' });
+    temp(e, 2000);
+  }
+}
+function crack(v) {
+  let d = '';
+  for (let a = 0; a < 7; a++) { let x = 50, y = 50; d += 'M50 50'; for (let k = 0; k < 3; k++) { const g = a * 0.9 + Math.random() - 0.5; x += Math.cos(g) * 16; y += Math.sin(g) * 16; d += `L${x} ${y}`; } }
+  temp(box(v.x, v.y, v.s * 1.3, v.s * 1.3, `<svg viewBox="0 0 100 100"><path d="${d}" fill="none" stroke="#0b0f19" stroke-width="2.6"/></svg>`, '', 'bit'), 2400);
+}
+const quake = () => FX.parentNode.animate([{ transform: 'none' }, { transform: 'translate(-5px,4px)' }, { transform: 'translate(5px,-3px)' }, { transform: 'none' }], 260);
+const boom = f => playTone(f, 0.16, 'square', 0.3);
+const svg = (vb, body) => `<svg viewBox="${vb}" width="100%" height="100%" preserveAspectRatio="none" stroke="#0f172a" stroke-width="2.5">${body}</svg>`;
+const ART = {
+  glove: svg('0 0 60 60', '<rect x="4" y="18" width="14" height="24" fill="#fff"/><path d="M18 12Q56 2 56 30Q56 56 18 48Z" fill="#dc2626"/><path d="M22 40Q40 46 40 30" fill="none"/>'),
+  sword: svg('0 0 100 30', '<rect x="2" y="12" width="18" height="6" fill="#92400e"/><rect x="20" y="3" width="6" height="24" fill="#facc15"/><path d="M26 9H86L99 15L86 21H26Z" fill="#e2e8f0"/>'),
+  hammer: svg('0 0 100 60', '<rect y="26" width="70" height="8" fill="#92400e"/><rect x="66" y="2" width="32" height="56" rx="6" fill="#64748b"/><path d="M73 7V53" stroke="#cbd5e1"/>'),
+  bat: svg('0 0 100 20', '<path d="M2 7H40Q70 1 92 1Q100 10 92 19Q70 19 40 13H2Z" fill="#d97706"/>'),
+  bow: svg('0 0 40 100', '<path d="M6 4Q52 50 6 96" fill="none" stroke="#92400e" stroke-width="7"/><path d="M6 4V96" stroke="#fff"/>'),
+  arrow: svg('0 0 100 20', '<path d="M8 10H86" stroke="#78350f" stroke-width="4"/><path d="M82 3L99 10L82 17Z" fill="#cbd5e1"/><path d="M2 3L20 10L2 17Z" fill="#dc2626"/>'),
+  pistol: svg('0 0 100 60', '<path d="M10 10H96V28H48L40 56H18L26 28H10Z" fill="#64748b"/>'),
+  shotgun: svg('0 0 100 40', '<path d="M2 18L30 10V22L6 36Z" fill="#92400e"/><rect x="28" y="8" width="70" height="8" fill="#475569"/><rect x="28" y="16" width="60" height="8" fill="#334155"/><rect x="52" y="17" width="20" height="10" fill="#b45309"/>'),
+  star: svg('0 0 100 100', '<path d="M50 0L58 42L100 50L58 58L50 100L42 58L0 50L42 42Z" fill="#fef08a" stroke="#fff"/>')
+};
+
+async function captureFx(fq, vq, tq) {
+  const a = spot(fq), v = spot(vq), t = spot(tq), me = state.board[fq.r][fq.c], html = getPieceSVG(state.board[vq.r][vq.c]);
+  const S = a.s * 0.86, dx = v.x - a.x, dy = v.y - a.y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, ang = Math.atan2(dy, dx) * 180 / Math.PI;
+  const vic = box(v.x, v.y, S, S, html), att = box(a.x, a.y, S, S, getPieceSVG(me));
+  a.p.style.visibility = v.p.style.visibility = 'hidden';
+  const arm = (w, h, art, css = '') => box(a.x + w / 2, a.y, w, h, art, `transform-origin:0 50%;transform:${turn(ang)}${ux < 0 ? ' scaleY(-1)' : ''};${css}`);
+  const swing = (art, h) => { const w = arm(L + S * 0.3, h, art); an(w, [{ transform: turn(ang - 100) }, { transform: turn(ang - 145), offset: 0.55 }, { transform: turn(ang + 50) }], 800, { easing: 'ease-in' }); return w; };
+  const die = (f, sound = [120, 70]) => { vic.remove(); shatter(html, v, ux, uy, f); boom(sound); };
+
+  if (me[1] === 'N') { // олень: двойное сальто
+    const d = dx < 0 ? -1 : 1, up = Math.max(0, Math.min(S * 1.3, Math.min(a.y, v.y) - S));
+    FX.appendChild(att);
+    an(att, [{ transform: 'translate(0,0) rotate(0deg) scale(1)' },
+      { transform: `translate(${dx / 2}px,${dy / 2 - up}px) ${turn(360 * d)} scale(1.8)`, offset: 0.45 },
+      { transform: `translate(${dx}px,${dy - up}px) ${turn(720 * d)} scale(1.8)`, offset: 0.85, easing: 'ease-in' },
+      { transform: `translate(${dx}px,${dy}px) ${turn(720 * d)} scale(1)` }], 1900);
+    await wait(1900); crack(v); die(0); FX.appendChild(att); quake(); await wait(700); return;
+  }
+  const far = Math.max(Math.abs(fq.r - vq.r), Math.abs(fq.c - vq.c)) > 1;
+  const kind = far ? ['bow', 'pistol', 'shotgun', 'laser'][rangeN++ % 4] : ['glove', 'sword', 'hammer', 'bat'][meleeN++ % 4];
+
+  if (kind === 'glove') {
+    const w = box(a.x, a.y, 0, 0, `<div style="position:absolute;top:-3px;height:6px;background:#cbd5e1"></div><div style="position:absolute;left:${-S * 0.35}px;top:${-S * 0.35}px;width:${S * 0.7}px;height:${S * 0.7}px">${ART.glove}</div>`, `transform:${turn(ang)}`);
+    const at = [0, S * 0.5, S * 0.2, L - S * 0.2], off = [0, 0.4, 0.75, 1];
+    an(w.firstChild, at.map((n, i) => ({ width: n + 'px', offset: off[i] })), 700, { easing: 'ease-in' });
+    an(w.lastChild, at.map((n, i) => ({ transform: `translateX(${n}px)`, offset: off[i] })), 700, { easing: 'ease-in' });
+    await wait(700); die(1.8); quake(); await wait(300); w.remove();
+  } else if (kind === 'sword') {
+    const w = swing(ART.sword, S * 0.35); await wait(700); playTone([1500, 2100], 0.09, 'sawtooth', 0.25);
+    const cut = box(v.x, v.y, S * 1.1, 3, '', 'background:#fff;box-shadow:0 0 8px 3px #38bdf8');
+    an(cut, [{ transform: 'rotate(-20deg) scaleX(0)' }, { transform: 'rotate(-20deg) scaleX(1)' }], 180);
+    await wait(700); w.remove(); cut.remove(); vic.remove();
+    const low = box(v.x, v.y, S, S, html, 'clip-path:polygon(0 68%,100% 32%,100% 100%,0 100%)');
+    const top = box(v.x, v.y, S, S, html, 'clip-path:polygon(0 0,100% 0,100% 32%,0 68%)');
+    an(top, [{ transform: 'none' }, { transform: `translate(${-S * 0.2}px,${S * 0.08}px)`, offset: 0.3 }, { transform: `translate(${-S * 0.6}px,${S * 0.7}px) rotate(-80deg)`, opacity: 0 }], 900, { easing: 'ease-in' });
+    an(low, [{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], 1000); await wait(1000);
+  } else if (kind === 'hammer') { // 3D-замах из-за спины
+    const w = box(a.x, a.y, 0, 0, `<div style="position:absolute;left:0;top:${-S * 0.75}px;width:${L + S * 0.35}px;height:${S * 1.5}px;transform-origin:0 50%">${ART.hammer}</div>`, `transform:${turn(ang)};perspective:${S * 5}px;perspective-origin:0 0`);
+    an(w.firstChild, [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(-145deg)', offset: 0.5 }, { transform: 'rotateY(0deg)' }], 1100, { easing: 'cubic-bezier(.5,0,1,.8)' });
+    await wait(1100); crack(v); die(0.9, [80, 50]); quake(); await wait(500); w.remove();
+  } else if (kind === 'bat') {
+    const w = swing(ART.bat, S * 0.25); await wait(720); boom([300, 500]);
+    const clamp = n => Math.max(S / 2, Math.min(FX.clientWidth - S / 2, n));
+    const ex = clamp(v.x + ux * a.s * 4), ey = clamp(v.y + uy * a.s * 4 - a.s * 1.5);
+    FX.appendChild(vic);
+    an(vic, [{ transform: 'none' }, { transform: `translate(${ex - v.x}px,${ey - v.y}px) rotate(1800deg) scale(.06)` }], 1200, { easing: 'ease-out' });
+    await wait(1200); vic.remove(); w.remove(); playTone([1568, 2093, 2637], 0.2, 'triangle', 0.3);
+    an(box(ex, ey, S, S, ART.star, 'filter:drop-shadow(0 0 8px #fef08a)'), [{ transform: 'scale(0) rotate(0deg)' }, { transform: 'scale(1.3) rotate(90deg)', offset: 0.5 }, { transform: 'scale(0) rotate(180deg)' }], 700);
+    await wait(700);
+  } else if (kind === 'bow') {
+    const w = box(a.x + ux * S * 0.4, a.y + uy * S * 0.4, S * 0.4, S, ART.bow, `transform:${turn(ang)}`);
+    const ar = box(a.x, a.y, S, S * 0.2, ART.arrow), fly = n => `translate(${ux * n}px,${uy * n}px) ${turn(ang)}`;
+    an(ar, [{ transform: fly(S * 0.3) }, { transform: fly(-S * 0.1), offset: 0.7 }, { transform: fly(L - S * 0.35) }], 800, { easing: 'ease-in' });
+    await wait(800); w.remove(); boom([220]);
+    vic.style.transformOrigin = '50% 90%';
+    an(vic, [{ transform: 'none' }, { transform: turn(ux < 0 ? -90 : 90), opacity: 0 }], 900, { easing: 'ease-in' });
+    an(ar, [{ opacity: 1 }, { opacity: 0 }], 900); await wait(900); ar.remove();
+  } else if (kind === 'pistol' || kind === 'shotgun') {
+    const big = kind === 'shotgun', len = S * (big ? 1.2 : 0.8), gun = arm(len, S * 0.45, ART[kind]);
+    await wait(550);
+    const mx = a.x + ux * len, my = a.y + uy * len, f = S * (big ? 0.9 : 0.5);
+    temp(box(mx, my, f, f, ART.star, '', 'bit'), 180); boom(big ? [90, 60, 45] : [200]);
+    for (let i = 0; i < (big ? 9 : 1); i++) {
+      const j = big ? (i - 4) * S * 0.09 : 0, p = box(mx, my, 6, 6, '', 'background:#facc15;border-radius:50%;box-shadow:0 0 6px #f97316', 'bit');
+      an(p, [{ transform: 'none' }, { transform: `translate(${v.x - mx - uy * j}px,${v.y - my + ux * j}px)` }], 170); setTimeout(() => p.remove(), 180);
+    }
+    await wait(170); die(big ? 2 : 0.5); if (big) quake(); await wait(600); gun.remove();
+  } else { // лазер
+    const beam = arm(L, 6, '', 'background:#fff;box-shadow:0 0 10px 4px #ef4444');
+    playTone([1400, 1100, 800, 600], 0.25, 'sawtooth', 0.22);
+    an(beam, [{ transform: `${turn(ang)} scaleX(0)` }, { transform: `${turn(ang)} scaleX(1)` }], 220);
+    an(vic, [{ filter: 'brightness(1)', transform: 'none' }, { filter: 'brightness(.15) drop-shadow(0 0 12px #f97316)', offset: 0.6 }, { filter: 'brightness(0)', transform: 'translateY(40%) scale(1,.1)', opacity: 0 }], 1300);
+    for (let i = 0; i < 20; i++) {
+      const p = box(v.x + (Math.random() - 0.5) * S * 0.7, v.y + (Math.random() - 0.3) * S * 0.7, 5, 5, '', `background:${i % 3 ? '#52525b' : '#fb923c'};opacity:0`, 'bit');
+      an(p, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate(${Math.random() * 20 - 10}px,${-S * (0.4 + Math.random())}px)` }], 900, { delay: 500 + Math.random() * 500 });
+      setTimeout(() => p.remove(), 2000);
+    }
+    await wait(1400); beam.remove();
+  }
+  an(att, [{ transform: 'none' }, { transform: `translate(${t.x - a.x}px,${t.y - a.y}px)` }], 350, { easing: 'ease-in-out' }); await wait(380);
+}
+
+async function withFx(mv, done) {
+  const vq = mv.isEP ? { r: mv.from.r, c: mv.to.c } : mv.to;
+  if (!state.board[vq.r][vq.c]) return done(false);
+  const g = gen; busy = true; renderAll();
+  await captureFx(mv.from, vq, mv.to);
+  if (g !== gen) { if (!busy) FX.innerHTML = ''; return; }
+  busy = false; FX.querySelectorAll('.actor').forEach(e => e.remove()); done(true);
+}
+
+async function kingFall(k) { // мат
+  const g = gen, p = spot(k), S = p.s * 0.86, piece = getPieceSVG(state.board[k.r][k.c]);
+  dead = k; if (p.p) p.p.style.visibility = 'hidden';
+  const e = box(p.x, p.y, S, S, piece, 'transform-origin:50% 93%');
+  e.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 100 100" width="100%" height="100%" style="position:absolute;left:0;top:0"><path d="M52 8L43 30L57 45L44 62L54 90M57 45L70 53M43 30L32 38M44 62L33 70" fill="none" stroke="#ef4444" stroke-width="3" pathLength="1" stroke-dasharray="1"/></svg>');
+  an(e.querySelector('path'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 700); boom([400, 250]);
+  await wait(900); if (g !== gen) return;
+  const side = p.x > FX.clientWidth / 2 ? -1 : 1;
+  an(e, [{ transform: 'none' }, { transform: turn(90 * side) }], 1500, { easing: 'cubic-bezier(.55,0,1,.6)' });
+  await wait(1500); if (g !== gen) return;
+  e.remove();
+  const v = { x: p.x + 0.43 * S * side, y: p.y + 0.43 * S, s: p.s };
+  crack(v); shatter(`<div style="transform:${turn(90 * side)}">${piece}</div>`, v, 0, 0, 0); quake(); boom([110, 80, 50]);
+}
+
+mountBotVisuals(); drawBoardScene(); scheduleBlink(); newGame();
+</script>
+</body>
+</html>
